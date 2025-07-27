@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Fluid Game</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f4f8; /* Világoskék háttér */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        .game-container {
+            background-color: #ffffff;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            padding: 30px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            max-width: 900px;
+            width: 100%;
+        }
+        canvas {
+            background-color: #e0e7ef; /* Világosabb rács háttér */
+            border-radius: 10px;
+            display: block;
+            width: 100%; /* Reszponzív szélesség */
+            height: auto; /* Magasság arányosan */
+            border: 2px solid #cbd5e1;
+        }
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            justify-content: center;
+            padding-top: 10px;
+        }
+        .control-button, .block-palette-item {
+            padding: 12px 25px;
+            border-radius: 10px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease-in-out;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+            border: none;
+        }
+        .control-button:hover, .block-palette-item:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 15px rgba(0, 0, 0, 0.15);
+        }
+        .control-button:active, .block-palette-item.selected {
+            transform: translateY(1px);
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Gombok stílusai */
+        #startButton {
+            background-color: #4CAF50; /* Zöld */
+            color: white;
+        }
+        #resetButton {
+            background-color: #f44336; /* Piros */
+            color: white;
+        }
+        .block-palette-item {
+            background-color: #e2e8f0; /* Világosszürke */
+            color: #334155; /* Sötétszürke szöveg */
+        }
+        .block-palette-item.selected {
+            background-color: #3b82f6; /* Kék */
+            color: white;
+            border: 2px solid #2563eb;
+        }
+
+        /* Kocka típusok színei */
+        .block-palette-item[data-type="path"] {
+            background-color: #a78bfa; /* Lila */
+            color: white;
+        }
+        .block-palette-item[data-type="color_red"] {
+            background-color: #ef4444; /* Piros */
+            color: white;
+        }
+        .block-palette-item[data-type="color_green"] {
+            background-color: #22c55e; /* Zöld */
+            color: white;
+        }
+        .block-palette-item[data-type="color_blue"] {
+            background-color: #3b82f6; /* Kék */
+            color: white;
+        }
+
+        /* Információs doboz */
+        .info-box {
+            background-color: #e0f2fe; /* Nagyon világoskék */
+            border-left: 5px solid #38b2ac; /* Türkiz csík */
+            padding: 15px 20px;
+            border-radius: 8px;
+            font-size: 0.95em;
+            color: #2c5282;
+            margin-bottom: 20px;
+        }
+
+        /* Generált kód terület */
+        #generatedCodeDisplay {
+            background-color: #2d2d2d; /* Sötét háttér, mint egy IDE */
+            color: #f8f8f2; /* Világos szöveg */
+            font-family: 'Fira Code', 'Monaco', 'Consolas', monospace; /* Monospace font */
+            font-size: 0.9em;
+            padding: 15px;
+            border-radius: 10px;
+            min-height: 100px;
+            overflow-x: auto; /* Vízszintes görgetés, ha szükséges */
+            white-space: pre; /* Megőrzi a whitespace-t */
+            box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.2);
+        }
+
+        /* Mobil nézet */
+        @media (max-width: 768px) {
+            .game-container {
+                padding: 15px;
+            }
+            .controls {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .control-button, .block-palette-item {
+                width: 100%;
+                text-align: center;
+            }
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen bg-gray-100 p-4">
+    <div class="game-container">
+        <h1 class="text-3xl font-bold text-center text-gray-800 mb-4">AI Fluid Game</h1>
+
+        <div class="info-box">
+            <p><strong>Welcome to the game!</strong></p>
+            <p>Place blocks on the grid to guide the fluid from the <span class="font-semibold text-green-700">START</span> point to the <span class="font-semibold text-red-700">GOAL</span> point.</p>
+            <p>The <span class="font-semibold text-purple-700">Purple blocks</span> modify the path. The <span class="font-semibold text-red-700">Red</span>, <span class="font-semibold text-green-700">Green</span>, and <span class="font-semibold text-blue-700">Blue blocks</span> change the color of the fluid.</p>
+            <p>Click a block on the palette, then click on the grid to place it. Click the <span class="font-semibold text-green-700">'Start Flow'</span> button when you're ready!</p>
+            <p class="mt-2"><strong>New:</strong> Hover over a placed block to see its "code"! Below, you can see the "agent chain" code you're building.</p>
+        </div>
+
+        <canvas id="gameCanvas"></canvas>
+
+        <div class="controls">
+            <button id="startButton" class="control-button">Start Flow</button>
+            <button id="resetButton" class="control-button">Reset</button>
+
+            <div class="block-palette flex flex-wrap gap-3 justify-center">
+                <button class="block-palette-item selected" data-type="path">Path Block</button>
+                <button class="block-palette-item" data-type="color_red">Red Changer</button>
+                <button class="block-palette-item" data-type="color_green">Green Changer</button>
+                <button class="block-palette-item" data-type="color_blue">Blue Changer</button>
+            </div>
+        </div>
+
+        <div id="generatedCodeDisplay" class="mt-4">
+            <!-- The generated code will appear here -->
+            <pre><code>// The agent chain code will appear here...</code></pre>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const startButton = document.getElementById('startButton');
+        const resetButton = document.getElementById('resetButton');
+        const blockPalette = document.querySelector('.block-palette');
+        const generatedCodeDisplay = document.getElementById('generatedCodeDisplay');
+
+        const GRID_SIZE = 10; // 10x10 grid
+        const CELL_SIZE = 50; // Each cell is 50x50 pixels
+        let canvasWidth, canvasHeight;
+
+        const FLUID_START_X = 0; // Folyadék kezdő X cella
+        const FLUID_START_Y = 0; // Folyadék kezdő Y cella
+        const FLUID_END_X = GRID_SIZE - 1; // Folyadék cél X cella
+        const FLUID_END_Y = GRID_SIZE - 1; // Folyadék cél Y cella
+
+        // Színek definíciója
+        const COLORS = {
+            RED: 'rgb(239, 68, 68)',
+            GREEN: 'rgb(34, 197, 94)',
+            BLUE: 'rgb(59, 130, 246)',
+            YELLOW: 'rgb(234, 179, 8)', // Piros + Zöld
+            MAGENTA: 'rgb(168, 85, 247)', // Piros + Kék
+            CYAN: 'rgb(6, 182, 212)', // Zöld + Kék
+            WHITE: 'rgb(255, 255, 255)', // Alap szín
+            PURPLE: 'rgb(124, 58, 237)' // Piros + Kék (egy sötétebb magenta árnyalat)
+        };
+
+        const BLOCK_TYPES = {
+            PATH: { type: 'path', label: 'Path Block', codeSnippet: 'agent.move_data()', displayColor: COLORS.PURPLE },
+            COLOR_RED: { type: 'color_red', label: 'Red Changer', codeSnippet: 'data.change_color("red")', displayColor: COLORS.RED },
+            COLOR_GREEN: { type: 'color_green', label: 'Green Changer', codeSnippet: 'data.change_color("green")', displayColor: COLORS.GREEN },
+            COLOR_BLUE: { type: 'color_blue', label: 'Blue Changer', codeSnippet: 'data.change_color("blue")', displayColor: COLORS.BLUE }
+        };
+
+        let placedBlocks = []; // { x, y, type: BLOCK_TYPES.PATH/COLOR_RED etc. }
+        let selectedBlockType = BLOCK_TYPES.PATH;
+        let fluids = []; // { x, y, color, pathIndex, currentCellX, currentCellY }
+        let isFlowing = false;
+        let animationFrameId;
+        let lastFluidSpawnTime = 0;
+        const FLUID_SPAWN_INTERVAL = 200; // ms
+
+        let hoveredBlock = null; // A jelenleg hoverelt blokk
+
+        // Színkeverési logika
+        function mixColors(color1, color2) {
+            // Egyszerűsített keverés: ha az egyik szín már tartalmazza a másikat, akkor az marad.
+            // Egyébként valamilyen előre definiált kombináció.
+            const c1 = color1.toLowerCase();
+            const c2 = color2.toLowerCase();
+
+            if (c1 === COLORS.RED.toLowerCase() && c2 === COLORS.GREEN.toLowerCase() || c1 === COLORS.GREEN.toLowerCase() && c2 === COLORS.RED.toLowerCase()) return COLORS.YELLOW;
+            if (c1 === COLORS.RED.toLowerCase() && c2 === COLORS.BLUE.toLowerCase() || c1 === COLORS.BLUE.toLowerCase() && c2 === COLORS.RED.toLowerCase()) return COLORS.MAGENTA;
+            if (c1 === COLORS.GREEN.toLowerCase() && c2 === COLORS.BLUE.toLowerCase() || c1 === COLORS.BLUE.toLowerCase() && c2 === COLORS.GREEN.toLowerCase()) return COLORS.CYAN;
+
+            // Ha azonosak, vagy nem ismert kombináció, visszatér az elsővel
+            return color2; // Az új szín dominál
+        }
+
+        // --- Inicializálás és Reszponzivitás ---
+        function setCanvasSize() {
+            canvasWidth = CELL_SIZE * GRID_SIZE;
+            canvasHeight = CELL_SIZE * GRID_SIZE;
+            canvas.width = canvasWidth;
+            canvas.height = canvasHeight;
+            drawGameElements();
+        }
+
+        window.addEventListener('resize', setCanvasSize);
+        window.onload = () => {
+            setCanvasSize(); // Kezdeti méret beállítása
+            updateGeneratedCodeDisplay(); // Kezdeti kód megjelenítése
+        };
+
+        // --- Rajzolási Funkciók ---
+        function drawGrid() {
+            ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+            ctx.strokeStyle = '#cbd5e1'; // Rácsvonalak színe
+            ctx.lineWidth = 1;
+
+            for (let i = 0; i <= GRID_SIZE; i++) {
+                // Függőleges vonalak
+                ctx.beginPath();
+                ctx.moveTo(i * CELL_SIZE, 0);
+                ctx.lineTo(i * CELL_SIZE, canvasHeight);
+                ctx.stroke();
+
+                // Vízszintes vonalak
+                ctx.beginPath();
+                ctx.moveTo(0, i * CELL_SIZE);
+                ctx.lineTo(canvasWidth, i * CELL_SIZE);
+                ctx.stroke();
+            }
+        }
+
+        function drawStartEndPoints() {
+            // START pont
+            ctx.fillStyle = COLORS.GREEN;
+            ctx.beginPath();
+            ctx.arc(FLUID_START_X * CELL_SIZE + CELL_SIZE / 2, FLUID_START_Y * CELL_SIZE + CELL_SIZE / 2, CELL_SIZE / 3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.font = 'bold 12px Inter';
+            ctx.fillStyle = 'white';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('START', FLUID_START_X * CELL_SIZE + CELL_SIZE / 2, FLUID_START_Y * CELL_SIZE + CELL_SIZE / 2);
+
+            // GOAL point
+            ctx.fillStyle = COLORS.RED;
+            ctx.beginPath();
+            ctx.arc(FLUID_END_X * CELL_SIZE + CELL_SIZE / 2, FLUID_END_Y * CELL_SIZE + CELL_SIZE / 2, CELL_SIZE / 3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.font = 'bold 12px Inter';
+            ctx.fillStyle = 'white';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('GOAL', FLUID_END_X * CELL_SIZE + CELL_SIZE / 2, FLUID_END_Y * CELL_SIZE + CELL_SIZE / 2);
+        }
+
+        function drawPlacedBlocks() {
+            placedBlocks.forEach(block => {
+                const x = block.x * CELL_SIZE;
+                const y = block.y * CELL_SIZE;
+
+                ctx.save();
+                ctx.translate(x + CELL_SIZE / 2, y + CELL_SIZE / 2);
+                ctx.rotate(block.rotation || 0); // For path blocks
+                ctx.translate(-(x + CELL_SIZE / 2), -(y + CELL_SIZE / 2));
+
+                ctx.strokeStyle = '#64748b';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(x + 2, y + 2, CELL_SIZE - 4, CELL_SIZE - 4); // Keret
+
+                // Use the displayColor from the block type definition
+                ctx.fillStyle = block.type.displayColor;
+                ctx.fillRect(x + 5, y + 5, CELL_SIZE - 10, CELL_SIZE - 10);
+
+                switch (block.type.type) { // Fontos: block.type most egy objektum
+                    case BLOCK_TYPES.PATH.type:
+                        // Nyíl rajzolása az irány jelzésére (egyszerűsített)
+                        ctx.fillStyle = 'white';
+                        ctx.beginPath();
+                        ctx.moveTo(x + CELL_SIZE / 2 - 5, y + CELL_SIZE / 2 - 5);
+                        ctx.lineTo(x + CELL_SIZE / 2 + 5, y + CELL_SIZE / 2 - 5);
+                        ctx.lineTo(x + CELL_SIZE / 2 + 5, y + CELL_SIZE / 2 - 10);
+                        ctx.lineTo(x + CELL_SIZE / 2 + 15, y + CELL_SIZE / 2);
+                        ctx.lineTo(x + CELL_SIZE / 2 + 5, y + CELL_SIZE / 2 + 10);
+                        ctx.lineTo(x + CELL_SIZE / 2 + 5, y + CELL_SIZE / 2 + 5);
+                        ctx.closePath();
+                        ctx.fill();
+                        break;
+                    case BLOCK_TYPES.COLOR_RED.type:
+                        ctx.font = 'bold 20px Inter';
+                        ctx.fillStyle = 'white';
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText('R', x + CELL_SIZE / 2, y + CELL_SIZE / 2);
+                        break;
+                    case BLOCK_TYPES.COLOR_GREEN.type:
+                        ctx.font = 'bold 20px Inter';
+                        ctx.fillStyle = 'white';
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText('G', x + CELL_SIZE / 2, y + CELL_SIZE / 2);
+                        break;
+                    case BLOCK_TYPES.COLOR_BLUE.type:
+                        ctx.font = 'bold 20px Inter';
+                        ctx.fillStyle = 'white';
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText('B', x + CELL_SIZE / 2, y + CELL_SIZE / 2);
+                        break;
+                }
+                ctx.restore();
+            });
+        }
+
+        function drawFluid(fluid) {
+            ctx.fillStyle = fluid.color;
+            ctx.beginPath();
+            ctx.arc(fluid.x, fluid.y, CELL_SIZE / 8, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function drawHoveredBlockCode() {
+            if (hoveredBlock) {
+                const x = hoveredBlock.x * CELL_SIZE;
+                const y = hoveredBlock.y * CELL_SIZE;
+                const code = hoveredBlock.type.codeSnippet;
+
+                // Tooltip háttér
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+                ctx.fillRect(x + CELL_SIZE + 5, y, 150, 40); // Méret igazítása a szöveghez
+
+                // Tooltip szöveg
+                ctx.font = '12px Inter';
+                ctx.fillStyle = 'white';
+                ctx.textAlign = 'left';
+                ctx.textBaseline = 'top';
+                ctx.fillText(code, x + CELL_SIZE + 10, y + 15);
+            }
+        }
+
+        function drawGameElements() {
+            drawGrid(); // Clears canvas
+            drawStartEndPoints();
+            drawPlacedBlocks();
+            drawHoveredBlockCode(); // Rajzolja a hoverelt blokk kódját
+        }
+
+        // --- Játék Logika ---
+        function getBlockAt(gridX, gridY) {
+            return placedBlocks.find(b => b.x === gridX && b.y === gridY);
+        }
+
+        function getNextFluidPosition(fluid) {
+            const currentCellX = Math.floor(fluid.x / CELL_SIZE);
+            const currentCellY = Math.floor(fluid.y / CELL_SIZE);
+
+            // If fluid reaches the center of the cell, it makes a decision
+            const cellCenterX = currentCellX * CELL_SIZE + CELL_SIZE / 2;
+            const cellCenterY = currentCellY * CELL_SIZE + CELL_SIZE / 2;
+            const speed = 2; // Fluid speed
+
+            // If not at the center, continue moving towards it
+            if (Math.abs(fluid.x - cellCenterX) > speed / 2 || Math.abs(fluid.y - cellCenterY) > speed / 2) {
+                let nextX = fluid.x;
+                let nextY = fluid.y;
+                if (fluid.x < cellCenterX) nextX += speed;
+                if (fluid.x > cellCenterX) nextX -= speed;
+                if (fluid.y < cellCenterY) nextY += speed;
+                if (fluid.y > cellCenterY) nextY -= speed;
+                return { ...fluid, x: nextX, y: nextY };
+            }
+
+            // --- Decision making at the center of the cell ---
+
+            // Add current cell to path history to avoid loops
+            if (!fluid.path.find(p => p.x === currentCellX && p.y === currentCellY)) {
+                fluid.path.push({ x: currentCellX, y: currentCellY });
+            }
+
+            const block = getBlockAt(currentCellX, currentCellY);
+            let possibleMoves = [];
+
+            // Define potential moves (right, down, left, up)
+            const moves = [
+                { dx: 1, dy: 0, direction: 'right' },
+                { dx: -1, dy: 0, direction: 'left' },
+                { dx: 0, dy: 1, direction: 'down' },
+                { dx: 0, dy: -1, direction: 'up' }
+            ];
+
+            for (const move of moves) {
+                const nextCellX = currentCellX + move.dx;
+                const nextCellY = currentCellY + move.dy;
+
+                // Check bounds
+                if (nextCellX < 0 || nextCellX >= GRID_SIZE || nextCellY < 0 || nextCellY >= GRID_SIZE) {
+                    continue;
+                }
+
+                // Avoid going back immediately
+                if (fluid.path.length > 1) {
+                    const lastPos = fluid.path[fluid.path.length - 2];
+                    if (lastPos.x === nextCellX && lastPos.y === nextCellY) {
+                        continue;
+                    }
+                }
+
+                const nextBlock = getBlockAt(nextCellX, nextCellY);
+                let score = 0;
+
+                // Higher score for moving towards the goal
+                if (Math.abs(FLUID_END_X - nextCellX) < Math.abs(FLUID_END_X - currentCellX)) score += 5;
+                if (Math.abs(FLUID_END_Y - nextCellY) < Math.abs(FLUID_END_Y - currentCellY)) score += 5;
+
+                // Higher score for following a path block
+                if (nextBlock && nextBlock.type.type === BLOCK_TYPES.PATH.type) {
+                    score += 10;
+                }
+
+                possibleMoves.push({ ...move, score });
+            }
+
+            if (possibleMoves.length === 0) {
+                return null; // Stuck
+            }
+
+            // Choose the best move
+            possibleMoves.sort((a, b) => b.score - a.score);
+            const bestMove = possibleMoves[0];
+
+            let nextX = fluid.x + bestMove.dx * speed;
+            let nextY = fluid.y + bestMove.dy * speed;
+
+            // Update fluid color if entering a new cell with a color changer
+            const newCellX = Math.floor(nextX / CELL_SIZE);
+            const newCellY = Math.floor(nextY / CELL_SIZE);
+            const newBlock = getBlockAt(newCellX, newCellY);
+            if (newBlock) {
+                if (newBlock.type.type === BLOCK_TYPES.COLOR_RED.type) fluid.color = mixColors(fluid.color, COLORS.RED);
+                if (newBlock.type.type === BLOCK_TYPES.COLOR_GREEN.type) fluid.color = mixColors(fluid.color, COLORS.GREEN);
+                if (newBlock.type.type === BLOCK_TYPES.COLOR_BLUE.type) fluid.color = mixColors(fluid.color, COLORS.BLUE);
+            }
+
+            return { ...fluid, x: nextX, y: nextY, currentCellX: newCellX, currentCellY: newCellY };
+        }
+
+        function updateFluids() {
+            if (!isFlowing) return;
+
+            const currentTime = Date.now();
+            if (currentTime - lastFluidSpawnTime > FLUID_SPAWN_INTERVAL) {
+                fluids.push({
+                    x: FLUID_START_X * CELL_SIZE + CELL_SIZE / 2,
+                    y: FLUID_START_Y * CELL_SIZE + CELL_SIZE / 2,
+                    color: COLORS.WHITE, // Initial color
+                    path: [], // Path history
+                    currentCellX: FLUID_START_X,
+                    currentCellY: FLUID_START_Y
+                });
+                lastFluidSpawnTime = currentTime;
+            }
+
+            for (let i = fluids.length - 1; i >= 0; i--) {
+                const fluid = fluids[i];
+                const newFluidState = getNextFluidPosition(fluid);
+
+                if (newFluidState === null ||
+                    newFluidState.x < 0 || newFluidState.x > canvasWidth ||
+                    newFluidState.y < 0 || newFluidState.y > canvasHeight) {
+                    // Eltávolítjuk a folyadékot, ha elhagyja a rácsot vagy megáll
+                    fluids.splice(i, 1);
+                } else {
+                    fluids[i] = newFluidState;
+                    // Ellenőrizzük, hogy elérte-e a célt
+                    const currentCellX = Math.floor(fluid.x / CELL_SIZE);
+                    const currentCellY = Math.floor(fluid.y / CELL_SIZE);
+                    if (currentCellX === FLUID_END_X && currentCellY === FLUID_END_Y) {
+                        // Opcionális: üzenet a cél eléréséről
+                        // console.log(`Folyadék elérte a célt! Szín: ${fluid.color}`);
+                        // Megállíthatjuk a folyadékot, vagy eltávolíthatjuk
+                        // fluids.splice(i, 1);
+                    }
+                }
+            }
+        }
+
+        function gameLoop() {
+            // console.log("Game loop running. isFlowing:", isFlowing); // Debug log
+            drawGameElements(); // Minden játék elem újrarajzolása
+            updateFluids();
+            fluids.forEach(drawFluid);
+
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        // --- Generated Code Logic ---
+        function updateGeneratedCodeDisplay() {
+            let code = `from agent_sdk import agent, data_pipeline\n\n`;
+            code += `# Initialize the data pipeline\n`;
+            code += `pipeline = data_pipeline.new()\n`;
+            code += `pipeline.load_source(source_type="fluid_start_point")\n\n`;
+            code += `# Build the agent chain from placed blocks\n`;
+
+            const sortedBlocks = [...placedBlocks].sort((a, b) => {
+                if (a.y !== b.y) return a.y - b.y;
+                return a.x - b.x;
+            });
+
+            if (sortedBlocks.length === 0) {
+                code += `# Place blocks on the grid to build your agent chain!\n`;
+            } else {
+                sortedBlocks.forEach((block, index) => {
+                    const agentName = `agent_${index + 1}`;
+                    code += `def ${agentName}(data):\n`;
+                    code += `    # Agent: ${block.type.label}\n`;
+                    code += `    # Action: ${block.type.codeSnippet}\n`;
+
+                    let action = "move_data";
+                    let params = `(destination=(${block.x}, ${block.y}))`;
+                    if (block.type.type.startsWith('color_')) {
+                        action = "change_color";
+                        params = `(color="${block.type.type.split('_')[1]}")`;
+                    }
+
+                    code += `    return agent.${action}${params}\n\n`;
+                    code += `pipeline.add_agent(${agentName})\n\n`;
+                });
+            }
+
+            code += `# Set the destination for the pipeline\n`;
+            code += `pipeline.set_destination(destination_type="fluid_goal_point")\n\n`;
+            code += `# Run the pipeline\n`;
+            code += `result = pipeline.run()\n`;
+            code += `print(f"Pipeline finished with result: {result}")\n`;
+
+            generatedCodeDisplay.querySelector('code').textContent = code;
+        }
+
+        // --- Event Handlers ---
+        canvas.addEventListener('click', (event) => {
+            if (isFlowing) return; // Cannot place blocks while flow is active
+
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = event.clientX - rect.left;
+            const mouseY = event.clientY - rect.top;
+
+            const gridX = Math.floor(mouseX / CELL_SIZE);
+            const gridY = Math.floor(mouseY / CELL_SIZE);
+
+            // Cannot place blocks on START or END points
+            if ((gridX === FLUID_START_X && gridY === FLUID_START_Y) ||
+                (gridX === FLUID_END_X && gridY === FLUID_END_Y)) {
+                console.log("Cannot place block on START or END point!");
+                return;
+            }
+
+            const existingBlockIndex = placedBlocks.findIndex(b => b.x === gridX && b.y === gridY);
+
+            if (existingBlockIndex !== -1) {
+                // If block already exists, remove it
+                placedBlocks.splice(existingBlockIndex, 1);
+            } else {
+                // Add new block
+                placedBlocks.push({ x: gridX, y: gridY, type: selectedBlockType });
+            }
+            drawGameElements(); // Redraw game elements
+            updateGeneratedCodeDisplay(); // Update generated code
+        });
+
+        canvas.addEventListener('mousemove', (event) => {
+            if (isFlowing) return;
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = event.clientX - rect.left;
+            const mouseY = event.clientY - rect.top;
+
+            const gridX = Math.floor(mouseX / CELL_SIZE);
+            const gridY = Math.floor(mouseY / CELL_SIZE);
+
+            const block = getBlockAt(gridX, gridY);
+
+            if (block && hoveredBlock !== block) {
+                hoveredBlock = block;
+                drawGameElements(); // Redraw to show tooltip
+            } else if (!block && hoveredBlock) {
+                hoveredBlock = null;
+                drawGameElements(); // Redraw to hide tooltip
+            }
+        });
+
+        canvas.addEventListener('mouseout', () => {
+            if (hoveredBlock) {
+                hoveredBlock = null;
+                drawGameElements(); // Redraw to hide tooltip
+            }
+        });
+
+
+        startButton.addEventListener('click', () => {
+            if (!isFlowing) {
+                isFlowing = true;
+                startButton.textContent = 'Flowing...'; // Changed to English
+                startButton.disabled = true;
+                resetButton.disabled = false;
+                lastFluidSpawnTime = Date.now(); // Reset spawn timer
+                gameLoop();
+            }
+        });
+
+        resetButton.addEventListener('click', () => {
+            console.log("Reset button clicked!"); // Debug log
+            isFlowing = false;
+            cancelAnimationFrame(animationFrameId);
+            fluids = [];
+            placedBlocks = [];
+            startButton.textContent = 'Start Flow'; // Changed to English
+            startButton.disabled = false;
+            resetButton.disabled = true;
+            selectedBlockType = BLOCK_TYPES.PATH; // Reset to default
+            document.querySelector('.block-palette-item.selected')?.classList.remove('selected');
+            document.querySelector('.block-palette-item[data-type="path"]').classList.add('selected');
+            setCanvasSize(); // Redraw clean grid
+            updateGeneratedCodeDisplay(); // Update generated code
+            console.log("Game state reset complete."); // Debug log
+        });
+
+        blockPalette.addEventListener('click', (event) => {
+            const target = event.target;
+            if (target.classList.contains('block-palette-item')) {
+                // Remove 'selected' class from all buttons
+                document.querySelectorAll('.block-palette-item').forEach(btn => {
+                    btn.classList.remove('selected');
+                });
+                // Add 'selected' class to the clicked button
+                target.classList.add('selected');
+                // Update selectedBlockType to the corresponding BLOCK_TYPES object
+                selectedBlockType = Object.values(BLOCK_TYPES).find(bt => bt.type === target.dataset.type);
+            }
+        });
+
+        // Initial state
+        resetButton.disabled = true;
+        setCanvasSize(); // Set initial size and draw
+    </script>
+</body>
+</html>
